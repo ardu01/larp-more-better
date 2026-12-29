@@ -25,6 +25,7 @@ use super::xgameruntime::{HRESULT, S_OK};
 use crate::{HleExport, HleModule};
 
 mod band;
+mod gin_feel;
 mod feedback;
 mod feel;
 pub(crate) use feel::ps5_feel_choice;

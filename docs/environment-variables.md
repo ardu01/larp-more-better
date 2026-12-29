@@ -34,6 +34,8 @@ The bundled launchers clear unknown inherited `LARP_*` variables and keep allowl
 | `LARP_DS_TRIGGER_RUMBLE` | `wall` | dynamic vibration (`0x26`) | Scalar trigger rumble fallback style: default uses dynamic 28–80 Hz vibration (`0x26`); set `wall` for rigid feedback (`0x21`). |
 | `LARP_DS_LIGHTBAR` | `#RRGGBB`, `off`, `red`, `amber`, `magenta`, `white` | dynamic (title-controlled) | Overrides the DualSense LED lightbar with a fixed color (or `off` to disable the LED); leave unset to follow the title's live PS5 light bar (police lights, character colors). |
 | `LARP_DS_HAPTICS` | `0`/`off`, `1`/`on` | auto | Routes the `PadHaptics` submix to the USB DualSense actuators. The `Pad` mix group feeds the built-in speaker (#132). Set `LARP_DS_SPEAKER=0` to silence the speaker independently. |
+| `LARP_DS_GIN_FEEL` | bool | auto | Optional DualSense USB actuator processing at stream start. `1` enables rumble conversion and peak limiting, `0` forces the stock path even with boost. Unset enables it only for boost above 1. |
+| `LARP_HAPTICS_BOOST` | off, low, medium, high, max or 1-10 | off | Raise quiet USB effects while keeping full-scale peaks bounded. Start at `low`. Restart after changing. Does not affect Bluetooth or the speaker. |
 | `LARP_HAPTICS_GAIN_DB` | float dB | `8.0` | Gain in dB applied to the `PadHaptics` USB actuator stream. |
 | `LARP_HAPTICS_LOG` | `0`, `1` | `0` | Logs `PadHaptics` mixer frame rates, drops, and peak levels every 5 seconds. |
 | `LARP_PAD_EFFECTS_LOG` | `0`, `1` | `0` | Logs PS5 R2 vehicle throttle notch state transitions. |

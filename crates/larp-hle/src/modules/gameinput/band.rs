@@ -56,8 +56,13 @@ impl Band {
 
     /// The filtered frame for the next input frame, each channel in -1..=1.
     pub(super) fn push(&mut self, frame: [f32; 2]) -> [f32; 2] {
+        self.filter(frame, 1.0).map(|x| x.clamp(-1.0, 1.0))
+    }
+
+    /// The optional USB limiter needs headroom before it controls peaks.
+    pub(super) fn filter(&mut self, frame: [f32; 2], headroom: f32) -> [f32; 2] {
         for (history, x) in self.history.iter_mut().zip(frame) {
-            let x = if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 };
+            let x = if x.is_finite() { x.clamp(-headroom, headroom) } else { 0.0 };
             history[self.at] = x;
             history[self.at + TAPS] = x;
         }
@@ -65,7 +70,7 @@ impl Band {
         let at = self.at;
         self.history
             .each_ref()
-            .map(|history| dot(&history[at..at + TAPS], &FILTER[..]).clamp(-1.0, 1.0))
+            .map(|history| dot(&history[at..at + TAPS], &FILTER[..]))
     }
 }
 
