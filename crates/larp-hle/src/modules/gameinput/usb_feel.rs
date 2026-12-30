@@ -1,11 +1,9 @@
-//! Adapted from ardu01, recompdev/tequila e033ae97 (GPL-3.0-or-later).
-//! The DualSense's haptics over USB as GIN TONIC AMERICA / VODKA 0.9.2 play
-//! them (`gameinput/haptics.rs`, `haptics/usb.rs`, `haptics/rumble.rs`,
-//! GPL-3.0-or-later; the filter, the gain and the split are ported there from
-//! Chris346logo/dualsense-ps5-parity 1.3, GPL-3.0-or-later).
+//! An optional processing chain for the DualSense's haptics over USB: it
+//! keeps loud effects below full without clipping and can raise quiet ones.
 //!
-//! Opt-in: on with `LARP_DS_GIN_FEEL=1`, or when the game starts with a Haptics
-//! Boost above `off`; `LARP_DS_GIN_FEEL=0` keeps LMB's own chain either way.
+//! Opt-in: on with `LARP_DS_USB_FEEL=1`, or when the game starts with
+//! `LARP_HAPTICS_BOOST` above `off`; `LARP_DS_USB_FEEL=0` keeps LMB's own
+//! chain either way.
 //!
 //! - The DualSense takes every 16th sample of the 48 kHz stream unfiltered:
 //!   each channel is low-passed below 1.3 kHz first (see super::band).
@@ -19,9 +17,14 @@
 //! - The title's motor effects (hits, shots, the scripts' pad shakes) play in
 //!   the same stream as low waves ([`Rumble`]), since a DualSense in haptics
 //!   mode does not feel its report's motor bytes.
-//! - `LARP_HAPTICS_BOOST` (VODKA's Haptics Boost): `off` (default, a PS5's),
-//!   `low`, `medium`, `high`, `max` (about an Xbox pad's) or a factor 1-10;
-//!   quiet effects grow by it, full stays full ([`level`]).
+//! - `LARP_HAPTICS_BOOST`: `off` (default, a PS5's strength), `low`,
+//!   `medium`, `high`, `max` (about an Xbox pad's) or a factor 1-10; quiet
+//!   effects grow by it, full stays full ([`level`]).
+//!
+//! Credits: ported from the author's USB chain in recompdev/tequila
+//! (`e033ae97`), itself based on GIN TONIC AMERICA and VODKA 0.9.2
+//! (`haptics/usb.rs`, `haptics/rumble.rs`), whose filter, gain and split come
+//! from Chris346logo/dualsense-ps5-parity 1.3. All GPL-3.0-or-later.
 
 use std::sync::LazyLock;
 
@@ -36,7 +39,7 @@ fn parse_enabled(raw: Option<&str>, boost: f32) -> bool {
     }
 }
 
-/// VODKA's Haptics Boost from `LARP_HAPTICS_BOOST`: 1 (off) to 10 (max).
+/// The boost factor from `LARP_HAPTICS_BOOST`: 1 (off) to 10 (max).
 fn parse_boost(raw: Option<&str>) -> f32 {
     let Some(val) = raw.map(str::trim).filter(|v| !v.is_empty()) else {
         return 1.0;
@@ -319,10 +322,6 @@ impl Rumble {
             self.level[i] * (std::f64::consts::TAU * self.phase[i]).sin() as f32
         })
     }
-
-    fn playing(&self, asked: [f32; 2]) -> bool {
-        asked != [0.0; 2] || self.level != [0.0; 2]
-    }
 }
 
 /// One stream's way to the pad, per channel: low-passed, felt and not heard,
@@ -373,9 +372,9 @@ impl Band {
         out
     }
 
-    /// Whether it still has something to play out, with `motors` asked now.
-    fn busy(&self, motors: [f32; 2]) -> bool {
-        self.tail > 0 || self.rumble.playing(motors)
+    /// Whether it still has something to play out.
+    fn busy(&self) -> bool {
+        self.tail > 0 || self.rumble.level != [0.0; 2]
     }
 }
 
@@ -437,7 +436,8 @@ impl Rise {
     }
 }
 
-/// Owned by one USB stream. Drop delayed samples when feedback loses focus.
+/// The chain of one USB stream. Reset it when feedback stops, so no delayed
+/// sample plays after.
 pub(super) struct UsbFeel {
     band: Band,
     rise: Rise,
@@ -449,7 +449,7 @@ pub(super) struct UsbFeel {
 impl UsbFeel {
     pub(super) fn from_env() -> Option<Self> {
         let boost = parse_boost(std::env::var("LARP_HAPTICS_BOOST").ok().as_deref());
-        parse_enabled(std::env::var("LARP_DS_GIN_FEEL").ok().as_deref(), boost)
+        parse_enabled(std::env::var("LARP_DS_USB_FEEL").ok().as_deref(), boost)
             .then(|| Self::new(boost))
     }
 
@@ -468,7 +468,7 @@ impl UsbFeel {
     }
 
     pub(super) fn draining(&self) -> bool {
-        self.band.busy([0.0; 2])
+        self.band.busy()
     }
 
     pub(super) fn apply(&mut self, frames: &mut [[f32; 2]], gain: f32, motors: (f32, f32)) {
@@ -563,10 +563,10 @@ mod tests {
             assert!(out.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
         }
         assert!(most > 0.5, "{most}");
-        assert!(band.busy([0.0; 2]));
+        assert!(band.busy());
         for _ in 0..(TAIL + 4800) {
             band.push([0.0; 2], [0.0; 2]);
         }
-        assert!(!band.busy([0.0; 2]));
+        assert!(!band.busy());
     }
 }

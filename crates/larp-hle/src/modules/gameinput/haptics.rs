@@ -1426,7 +1426,7 @@ mod player {
             let mut mixed = vec![0f32; size as usize * channels];
             let mut hum = Hum::default();
             let mut band = Band::new();
-            let mut feel = super::super::gin_feel::UsbFeel::from_env();
+            let mut feel = super::super::usb_feel::UsbFeel::from_env();
             let mut active = super::ENABLED.load(Ordering::Acquire);
             let mut logged = Instant::now();
             let (mut played, mut starved) = (0u64, 0u64);
@@ -1499,13 +1499,17 @@ mod player {
                 let motors = motors();
                 let humming = motors != (0.0, 0.0);
                 let enabled = super::ENABLED.load(Ordering::Acquire);
-                if active && !enabled {
-                    if let Some(chain) = &mut feel {
-                        chain.reset();
-                    }
+                if active
+                    && !enabled
+                    && let Some(chain) = &mut feel
+                {
+                    chain.reset();
                 }
                 active = enabled;
-                let draining = enabled && feel.as_ref().is_some_and(|chain| chain.draining());
+                // The optional USB chain (`usb_feel`) takes the place of the
+                // hum and the band while haptics are on.
+                let mut chain = feel.as_mut().filter(|_| enabled);
+                let draining = chain.as_ref().is_some_and(|chain| chain.draining());
                 let got = got_haptics.max(got_speaker).max(if humming || draining { want } else { 0 });
                 // Nothing to play: let the endpoint run dry (it plays silence)
                 // rather than add latency ahead of the next haptic sound.
@@ -1518,17 +1522,17 @@ mod player {
                         0.0
                     };
                     frames[got_haptics..got].fill([0.0; 2]);
-                    if let Some(chain) = feel.as_mut().filter(|_| enabled) {
+                    if let Some(chain) = chain.as_mut() {
                         chain.apply(&mut frames[..got], gain, motors);
                         gain = 1.0;
                     } else {
                         hum.add(&mut frames[..got], motors, 1.0 / gain);
-                    }
-                    if (feel.is_none() || !enabled) && BAND.load(Ordering::Relaxed) {
-                        for frame in &mut frames[..got] {
-                            *frame = band.push([frame[0] * gain, frame[1] * gain]);
+                        if BAND.load(Ordering::Relaxed) {
+                            for frame in &mut frames[..got] {
+                                *frame = band.push([frame[0] * gain, frame[1] * gain]);
+                            }
+                            gain = 1.0;
                         }
-                        gain = 1.0;
                     }
                     let out = &mut mixed[..got * channels];
                     interleave(

@@ -59,7 +59,9 @@ impl Band {
         self.filter(frame, 1.0).map(|x| x.clamp(-1.0, 1.0))
     }
 
-    /// The optional USB limiter needs headroom before it controls peaks.
+    /// As [`Band::push`], but each input channel is held to `-headroom..=headroom`
+    /// and the output is not clamped, for a chain that limits its own peaks
+    /// (`super::usb_feel`).
     pub(super) fn filter(&mut self, frame: [f32; 2], headroom: f32) -> [f32; 2] {
         for (history, x) in self.history.iter_mut().zip(frame) {
             let x = if x.is_finite() { x.clamp(-headroom, headroom) } else { 0.0 };
