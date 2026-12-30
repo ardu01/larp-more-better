@@ -115,4 +115,21 @@ mod tests {
             assert!((-1.0..=1.0).contains(&out[1]));
         }
     }
+
+    #[test]
+    fn filter_keeps_the_headroom_it_is_given_and_push_is_filter_at_full() {
+        let (mut pushed, mut filtered, mut roomy) = (Band::new(), Band::new(), Band::new());
+        let mut most = 0f32;
+        for n in 0..4 * TAPS {
+            let x = 3.0 * (std::f32::consts::TAU * 100.0 * n as f32 / 48_000.0).sin();
+            let frame = [x, f32::INFINITY];
+            let full = filtered.filter(frame, 1.0).map(|y| y.clamp(-1.0, 1.0));
+            assert_eq!(pushed.push(frame), full);
+            let out = roomy.filter(frame, 1000.0);
+            assert_eq!(out[1], 0.0);
+            most = most.max(out[0].abs());
+        }
+        // A 100 Hz tone three times full passes the low-pass about whole.
+        assert!(most > 2.5, "{most}");
+    }
 }
